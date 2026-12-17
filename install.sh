@@ -46,7 +46,7 @@ case ${INSTALL_HOST} in
   *) echo "安装失败：不支持宿主 ${INSTALL_HOST}" >&2; exit 1 ;;
 esac
 
-REPOSITORY=${DSH_TAVERN_REPOSITORY:-flizzywine/dsh-tavern}
+REPOSITORY=${DSH_TAVERN_REPOSITORY:-c0de-coffee/dsh-tavern}
 REPOSITORY_URL=${DSH_TAVERN_GIT_URL:-https://github.com/${REPOSITORY}.git}
 CDN_METADATA_URL=${DSH_TAVERN_CDN_METADATA_URL:-https://cdn.jsdelivr.net/gh/${REPOSITORY}@runtime-archive-main/dsh-tavern-runtime.json}
 CDN_ROOT_URL=${DSH_TAVERN_CDN_ROOT_URL:-https://cdn.jsdelivr.net/gh/${REPOSITORY}}

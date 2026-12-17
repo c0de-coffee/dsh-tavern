@@ -30,6 +30,21 @@
 			doc.documentElement.style.colorScheme = computed.colorScheme;
 			doc.documentElement.classList.add("dsh-opening-template-root", "ap-ui");
 		}
+		/* local patch: opening scripts */
+		function dshOpeningBridge(doc, fields, latest) {
+		  const win = doc && doc.defaultView
+		  if (!win) return
+		  win.dshOpening = Object.freeze({
+		    fields: JSON.parse(JSON.stringify(latest.current.setup.fields || [])),
+		    get values() { return JSON.parse(JSON.stringify(latest.current.values || {})) },
+		    get shown() { return Array.from(latest.current.shown || []) },
+		    get busy() { return latest.current.busy === true },
+		    set(key, value) { if (!fields.has(key)) throw new Error('没有这个开局字段：' + key); latest.current.setValue(key, value) },
+		    start() { latest.current.onStart() }
+		  })
+		  win.dispatchEvent(new win.Event('dsh-opening-ready'))
+		}
+		function dshOpeningNotify(doc) { const win = doc && doc.defaultView; if (win) win.dispatchEvent(new win.Event('dsh-opening-change')) }
 		function OpeningSetupTemplate(props) {
 			const h = React.createElement, setup = props.setup, frame = React.useRef(null), latest = React.useRef(props);
 			latest.current = props;
@@ -55,6 +70,7 @@
 				if (typeof ResizeObserver === "function") { const observer = new ResizeObserver(measure); observer.observe(doc.body); node.dshResize = observer; }
 				setMounted({ doc: doc, slots: slots, starts: starts });
 				measure();
+				if (setup.scripted) dshOpeningBridge(doc, fields, latest);
 			};
 			React.useEffect(function () { return function () { if (frame.current && frame.current.dshResize) frame.current.dshResize.disconnect(); }; }, []);
 			// Echo values, show / hide slots by `when`, reflect the busy start.
@@ -71,9 +87,10 @@
 				}
 				for (const button of mounted.starts) { if (props.busy) button.setAttribute("aria-disabled", "true"); else button.removeAttribute("aria-disabled"); }
 				measure();
+				if (setup.scripted) dshOpeningNotify(mounted.doc);
 			});
 			return h(React.Fragment, null,
-				h("iframe", { ref: frame, className: "dsh-opening-template", title: setup.title || (globalThis.__dshTavernT?.("openingSetupTemplate.42d81ef2") ?? "开局设置"), sandbox: OPENING_TEMPLATE_SANDBOX, referrerPolicy: "no-referrer", srcDoc: setup.template, onLoad: load, style: { height: height + "px" } }),
+				h("iframe", { ref: frame, className: "dsh-opening-template", title: setup.title || (globalThis.__dshTavernT?.("openingSetupTemplate.42d81ef2") ?? "开局设置"), sandbox: setup.scripted ? "allow-scripts allow-same-origin" : OPENING_TEMPLATE_SANDBOX, referrerPolicy: "no-referrer", srcDoc: setup.template, onLoad: load, style: { height: height + "px" } }),
 				mounted ? Array.from(mounted.slots).map(function (entry) { return ReactDOM.createPortal(props.control(fields.get(entry[0]), true), entry[1], entry[0]); }) : null,
 				h("div", { className: "dsh-opening-actions" }, mounted && mounted.starts.length ? null : props.startButton, props.error));
 		}

@@ -11,7 +11,7 @@ $UpdateSource = if ($Source) { $Source.Trim().ToLowerInvariant() } elseif ($env:
 if ($UpdateSource -notin @('auto', 'github', 'cdn')) { throw "不支持的更新源：$UpdateSource（可选：auto、github、cdn）" }
 $env:DSH_TAVERN_UPDATE_SOURCE = $UpdateSource
 
-$Repository = if ($env:DSH_TAVERN_REPOSITORY) { $env:DSH_TAVERN_REPOSITORY } else { 'flizzywine/dsh-tavern' }
+$Repository = if ($env:DSH_TAVERN_REPOSITORY) { $env:DSH_TAVERN_REPOSITORY } else { 'c0de-coffee/dsh-tavern' }
 $RepositoryUrl = if ($env:DSH_TAVERN_GIT_URL) { $env:DSH_TAVERN_GIT_URL } else { "https://github.com/$Repository.git" }
 # This installer's release (package.json, written by bin/build-installer-scripts.mjs): never install older code.
 $InstallerVersion = '3.7.0'

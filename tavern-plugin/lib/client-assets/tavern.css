@@ -7982,3 +7982,5 @@ body :is(.ap-ui.dsh-card-detail, .dsh-tavern-resource-row) button.dsh-tavern-car
     padding: 16px 16px 14px;
   }
 }
+/* local patch: opening width */
+@media (min-width: 641px) { .dsh-tavern-card-picker:has(.dsh-opening-setup) { width: min(970px, calc(100vw - 48px)); } }

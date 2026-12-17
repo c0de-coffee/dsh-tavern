@@ -1,22 +1,13 @@
 name: Publish runtime manifest
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - dsh-tavern-runtime.json
-      - android/native/latest.json
-      - 'website/**'
-      - 'docs/**'
-      - 'tests/**'
-      - 'testsets/**'
-      - '**/*.md'
-      - bin/build-website.mjs
-      - bin/sync-wiki-references.mjs
-      - .github/workflows/publish-website.yml
-      - .github/workflows/publish-official-launcher.yml
-  # 手动重发：分支被回退或清单指向的提交已下线时，按当前 HEAD 重建并重新发布。
+  # local patch: follow-upstream — 由 follow-upstream.yml 推送后触发，run_number 由它传入
   workflow_dispatch:
+    inputs:
+      run_number:
+        description: 发布序号用的运行号（跟随上游传入，留空用本次运行号）
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -46,7 +37,8 @@ jobs:
       - name: Build immutable runtime manifest
         shell: bash
         run: |
-          node .github/scripts/write-runtime-manifest.mjs "$(git rev-parse HEAD)" "${{ github.run_number }}"
+          upstream_seq=$(curl -fsSL https://raw.githubusercontent.com/flizzywine/dsh-tavern/runtime-archive-main/dsh-tavern-runtime.json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).releaseSequence')
+          node .github/scripts/write-runtime-manifest.mjs "$(git rev-parse HEAD)" "$(( upstream_seq * 1000 + ${{ inputs.run_number || github.run_number }} % 1000 ))"
           if [[ "$GITHUB_REF_NAME" == main ]]; then
             node --experimental-vm-modules .github/scripts/check-runtime-imports.mjs
           fi
@@ -152,40 +144,3 @@ jobs:
         shell: bash
         run: |
           node .github/scripts/refresh-cdn.mjs --best-effort --previous-manifest "$RUNNER_TEMP/prev-runtime-manifest.json"
-
-  publish-dist-pointer:
-    needs: publish
-    if: needs.publish.outputs.published == 'true' && github.ref_name == 'main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/heads/main
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/configure-pages@v5
-      - name: Build website and attach short-TTL dist pointer
-        shell: bash
-        run: |
-          node bin/build-website.mjs
-          git fetch -q --depth 1 origin refs/heads/runtime-archive-main
-          dist_commit=$(git rev-parse FETCH_HEAD)
-          git show "FETCH_HEAD:dsh-tavern-runtime.json" > "$RUNNER_TEMP/dist-manifest.json"
-          node .github/scripts/write-dist-pointer.mjs "$dist_commit" "$RUNNER_TEMP/dist-manifest.json" website/dist/dist-latest.json main
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: website/dist
-      - name: Deploy website with dist pointer
-        id: deployment
-        uses: actions/deploy-pages@v4

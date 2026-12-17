@@ -16,10 +16,10 @@ async function fileVersion(url) {
 }
 
 async function downloadVerifiedAsset(name, expected, fetchImpl, revision) {
-  const suffix = `flizzywine/dsh-tavern@${revision}/${ASSET_REPO_PATH}/${name}`
+  const suffix = `c0de-coffee/dsh-tavern@${revision}/${ASSET_REPO_PATH}/${name}`
   const urls = [
     `https://cdn.jsdelivr.net/gh/${suffix}`,
-    `https://raw.githubusercontent.com/flizzywine/dsh-tavern/${revision}/${ASSET_REPO_PATH}/${name}`,
+    `https://raw.githubusercontent.com/c0de-coffee/dsh-tavern/${revision}/${ASSET_REPO_PATH}/${name}`,
   ]
   for (const url of urls) {
     const controller = new AbortController()

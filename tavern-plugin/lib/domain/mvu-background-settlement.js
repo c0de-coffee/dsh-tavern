@@ -569,6 +569,8 @@ function normalizeOperationWithMeta(raw, index) {
     // Pending deliveries and older in-flight callers already store decoded values.
     if (!Object.hasOwn(operation, 'value')) throw new Error(label + '（' + normalized.path + '）缺少 valueJson（旧格式 value）')
     value = operation.value
+    // local patch: a model that writes value instead of valueJson sometimes still JSON-encodes text ("\"城市街道\""); drop that one layer.
+    if (typeof value === 'string' && /^\s*"[\s\S]*"\s*$/.test(value)) { try { const inner = JSON.parse(value); if (typeof inner === 'string') value = inner } catch {} }
   }
   if (op === 'delta') {
     if (typeof value === 'string' && meta.fromValueJson) {

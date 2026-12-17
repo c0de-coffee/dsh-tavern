@@ -18,7 +18,9 @@ function isOpeningChooser(source) {
 
 // What the prep page shows for a v2 spec: display text with {{user}}/{{char}} resolved, the compiled
 // template and the theme tokens. Values, variables and the message stay with the host (resolveOpeningSetup).
-function projectOpeningSetup(spec, { userName, charName, personaName }) {
+function projectOpeningSetup(spec, { userName, charName, personaName, trustedCardMode }) {
+  // local patch: opening scripts — keep the template's scripts only for a trusted card (信任人物卡).
+  const scripted = trustedCardMode === true && /<script\b/i.test(typeof spec.template === 'string' ? spec.template : '')
   const macros = { charName, macroState: { userName } }
   const show = value => typeof value === 'string' ? resolveDisplayIdentityMacros(value, macros) : value
   const fields = spec.fields.map(function (field) {
@@ -32,7 +34,7 @@ function projectOpeningSetup(spec, { userName, charName, personaName }) {
     return JSON.parse(JSON.stringify(shown))
   })
   return { version: 2, title: show(spec.title), intro: show(spec.intro), theme: spec.theme || {}, style: openingThemeVariables(spec.theme || {}), fields,
-    template: compileOpeningTemplate(spec, { userName, charName }) }
+    template: compileOpeningTemplate(spec, { userName, charName, scripts: scripted }), ...(scripted ? { scripted: true } : {}) }
 }
 
 /** Static greeting projection; getCardOpenings attaches the preparation runtime afterwards. */
@@ -46,7 +48,7 @@ export async function projectCardOpeningPreviews(input = {}) {
   const regexScripts = composeTavernRegexScripts(extensions, presetRegexScripts)
   const { swipes, openingIds } = cardOpeningSwipes(card)
   // the card's opening form replaces every greeting preview.
-  const setup = extensions.openingSetup?.spec ? projectOpeningSetup(extensions.openingSetup.spec, { userName, charName: str(card.name), personaName: input.personaName }) : null
+  const setup = extensions.openingSetup?.spec ? projectOpeningSetup(extensions.openingSetup.spec, { userName, charName: str(card.name), personaName: input.personaName, trustedCardMode: input.trustedCardMode }) : null
   const setupParts = extensions.openingSetup?.form
     ? projectDisplayParts(resolveDisplayIdentityMacros(extensions.openingSetup.form, { charName: str(card.name), macroState: { userName } })).parts
     : []

@@ -170,7 +170,7 @@
 			const error = state.error ? h("p", { className: "dsh-opening-error", role: "alert" }, state.error) : null;
 			const head = setup.title || setup.intro ? h("header", { className: "dsh-opening-head" }, setup.title ? h("h2", { className: "dsh-opening-title" }, setup.title) : null, setup.intro ? h("p", { className: "dsh-opening-intro" }, setup.intro) : null) : null;
 			const body = setup.template
-				? h(OpeningSetupTemplate, { setup: setup, values: values, shown: shown, control: control, busy: state.busy, onStart: start, startButton: startButton, error: error })
+				? h(OpeningSetupTemplate, { setup: setup, values: values, shown: shown, control: control, setValue: setValue, busy: state.busy, onStart: start, startButton: startButton, error: error })
 				: h(React.Fragment, null, head, h("div", { className: "dsh-opening-fields" }, setup.fields.filter(function (field) { return shown.has(field.key || field); }).map(function (field, index) {
 					return h(React.Fragment, { key: field.key || "f" + index }, control(field, false));
 				})), h("div", { className: "dsh-opening-actions" }, startButton, error));

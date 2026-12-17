@@ -68,6 +68,7 @@ export function createCardOpeningRuntime({
           userName: playerName,
           playerPersona,
           personaName: playerPersona?.name,
+          trustedCardMode: settings.trustedCardMode, // local patch: opening scripts
           presetRegexScripts: []
         })),
         imageProjectionPromise

@@ -22,10 +22,10 @@ export const ON_DEMAND_RUNTIME_ASSETS = Object.freeze({
 const inflightDownloads = new Map()
 
 async function downloadVerifiedRuntimeAsset(relative, expected, fetchImpl, revision) {
-  const suffix = `flizzywine/dsh-tavern@${revision}/${RUNTIME_ASSET_REPO_PATH}/${relative}`
+  const suffix = `c0de-coffee/dsh-tavern@${revision}/${RUNTIME_ASSET_REPO_PATH}/${relative}`
   const urls = [
     `https://cdn.jsdelivr.net/gh/${suffix}`,
-    `https://raw.githubusercontent.com/flizzywine/dsh-tavern/${revision}/${RUNTIME_ASSET_REPO_PATH}/${relative}`,
+    `https://raw.githubusercontent.com/c0de-coffee/dsh-tavern/${revision}/${RUNTIME_ASSET_REPO_PATH}/${relative}`,
   ]
   for (const url of urls) {
     const controller = new AbortController()

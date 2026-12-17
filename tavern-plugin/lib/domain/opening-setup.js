@@ -386,7 +386,11 @@ function cleanAttributes(source) {
 }
 
 /** The sanitized srcdoc for a template: CSP first, token stylesheet, then the author's markup. No script can survive. */
-export function compileOpeningTemplate(spec, { userName = '你', charName = '' } = {}) {
+export function compileOpeningTemplate(spec, { userName = '你', charName = '', scripts = false } = {}) {
+  // local patch: opening scripts. With 信任人物卡 on, the card's <script> blocks are kept (moved to the end of <body>)
+  // and the CSP allows inline script; the client then gives the frame allow-scripts and the dshOpening bridge.
+  const keptScripts = []
+  if (scripts && typeof spec.template === 'string') spec = { ...spec, template: spec.template.replace(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi, (all, code) => { keptScripts.push(code.replace(/<\/script/gi, '<\\/script')); return '' }) }
   if (typeof spec.template !== 'string') return ''
   let html = spec.template.replace(/\{\{\s*([Uu][Ss][Ee][Rr]|[Cc][Hh][Aa][Rr])\s*\}\}/g, (all, macro) => escapeHtml(macro.toLowerCase() === 'user' ? userName : charName))
   html = html.replace(/<!--[\s\S]*?(?:-->|$)/g, '')
@@ -405,11 +409,11 @@ export function compileOpeningTemplate(spec, { userName = '你', charName = '' }
   })
   html = html.replace(/</g, '&lt;').replace(/\u0000(\d+)\u0000/g, (all, index) => rebuilt[Number(index)])
   const tokens = Object.entries(openingThemeVariables(spec.theme || {})).filter(([name]) => name !== '--dsh-opening-image').map(([name, value]) => name + ':' + value).join(';')
-  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + OPENING_TEMPLATE_CSP + '">'
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + (keptScripts.length ? OPENING_TEMPLATE_CSP.replace("script-src 'none'", "script-src 'unsafe-inline'") : OPENING_TEMPLATE_CSP) + '">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<style>:root{' + tokens + '}' + OPENING_TEMPLATE_BASE_CSS + '</style>'
     + styles.map(css => '<style>' + css + '</style>').join('')
-    + '</head><body class="dsh-opening-template">' + html + '</body></html>'
+    + '</head><body class="dsh-opening-template">' + html + keptScripts.map(code => '<script>' + code + '</script>').join('') + '</body></html>'
 }
 
 const OPENING_TEMPLATE_BASE_CSS = 'html{color-scheme:light dark}body{margin:0;font-family:var(--dsh-opening-font,system-ui,sans-serif);color:var(--dsh-opening-text,var(--dsh-theme-text,CanvasText));background:var(--dsh-opening-bg,var(--dsh-theme-bg,Canvas))}'

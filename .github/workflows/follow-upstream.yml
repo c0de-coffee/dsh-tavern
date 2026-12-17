@@ -1,0 +1,135 @@
+# 跟随上游：上游 flizzywine/dsh-tavern 有新提交时，取最新上游、打上 local-patches/ 里的全部修改、检查，
+# 通过后强推到本仓库 main，再触发 publish-runtime-manifest.yml 发布更新包（runtime-archive-main）并等它跑完。
+# 发布用 workflow_dispatch 单独触发而不是 uses: 调用：被调用的工作流定义取自同步前的旧提交，检出的却是同步后的新代码，
+# 上游同时改了工作流和依赖版本时两边对不上（2026-12-16 两次因此失败）。触发后的运行用的是新提交里的定义。
+# 本机 DSHT 的更新地址指向本仓库，所以只会更新到打好补丁、通过检查的版本。
+# 任何一步失败：不推送、不发布（本机停在上一个能用的版本），并开 issue 通知仓库主人。
+# 推送 main 用仓库密钥 FOLLOW_UPSTREAM_TOKEN（仓库主人的令牌）：用 GITHUB_TOKEN 推送的话，
+# main 最新提交成了机器人推的，GitHub 就不再按定时运行本工作流。没存这个密钥时退回 GITHUB_TOKEN。
+name: 跟随上游
+
+on:
+  schedule:
+    # GitHub 的定时经常推迟或直接丢掉（2026-12-13 实测：6 个定时点只跑了 1 次），所以每小时排一次；上游没变时几十秒就结束。
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 上游没变也重新打补丁并发布（改了补丁之后用）
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: follow-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      sha: ${{ steps.patch.outputs.sha }}
+      upstream: ${{ steps.up.outputs.up }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.FOLLOW_UPSTREAM_TOKEN || github.token }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 看上游有没有新提交
+        id: up
+        run: |
+          git fetch --no-tags https://github.com/flizzywine/dsh-tavern.git main
+          up=$(git rev-parse FETCH_HEAD)
+          echo "up=$up" >> "$GITHUB_OUTPUT"
+          base=$(cat local-patches/UPSTREAM 2>/dev/null || true)
+          echo "上游 $up，我们上次基于 ${base:-（无）}"
+          if [ "$up" = "$base" ] && [ "${{ inputs.force }}" != "true" ]; then echo "same=true" >> "$GITHUB_OUTPUT"; fi
+      - name: 在最新上游上打补丁、检查、推送
+        id: patch
+        if: steps.up.outputs.same != 'true'
+        run: |
+          set -euo pipefail
+          up=${{ steps.up.outputs.up }}
+          keep=$(mktemp -d)
+          cp -r local-patches "$keep/"
+          cp .github/workflows/follow-upstream.yml "$keep/"
+          git config user.name 'c0de-coffee'
+          git config user.email '53132135+c0de-coffee@users.noreply.github.com'
+          git checkout -q -B rebuilt "$up"
+          rm -rf local-patches && cp -r "$keep/local-patches" . && rm -f local-patches/last-run.log
+          echo "$up" > local-patches/UPSTREAM
+          # 上游的其他工作流（发布启动器、网站等）不在本仓库运行
+          find .github/workflows -type f ! -name publish-runtime-manifest.yml -delete
+          cp "$keep/follow-upstream.yml" .github/workflows/
+          node local-patches/apply.mjs . --ci | tee "$RUNNER_TEMP/patch.log"
+          node local-patches/check.mjs .
+          git add -A
+          git commit -q -m "上游 ${up:0:8} + 我们的修改" -m "$(cat "$RUNNER_TEMP/patch.log")"
+          git push --force origin rebuilt:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: 触发发布并等它跑完
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.sync.outputs.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          since=$(date -u -d '-2 min' +%Y-%m-%dT%H:%M:%SZ)
+          # 发布序号 = 上游序号 × 1000 + 运行号：传我们自己的运行号，序号才会接着以前的往上涨
+          gh workflow run publish-runtime-manifest.yml --ref main -f run_number="$RUN_NUMBER"
+          id=
+          for _ in $(seq 36); do
+            sleep 5
+            id=$(gh run list --workflow publish-runtime-manifest.yml --event workflow_dispatch --commit "$SHA" \
+              --created ">=$since" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::触发了发布，但 3 分钟内没看到对应 $SHA 的运行"; exit 1; }
+          echo "发布运行：$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+          gh run watch "$id" --interval 30 --exit-status
+
+  report:
+    needs: [sync, publish]
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: 开 issue 通知
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          UP: ${{ needs.sync.outputs.upstream }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          title="跟随上游失败：上游 ${UP:0:8}"
+          if gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number' | grep -q .; then
+            echo "已有同一上游提交的 issue，不重复开"; exit 0
+          fi
+          gh issue create --title "$title" --body "@$OWNER 上游 flizzywine/dsh-tavern 更新到 \`$UP\` 后，我们的修改没能打上，或者检查/发布没通过。
+
+          这次**没有发布**新版本，本机 DSHT 会停在上一个能用的版本，游戏照常玩。
+
+          运行记录（看哪一步红了）：$RUN
+
+          处理办法：让 Claude 按新版上游代码更新 \`local-patches/apply.mjs\`，推送后在 Actions 里手动运行「跟随上游」并勾选 force。修好后关掉这个 issue。"
